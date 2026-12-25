@@ -6,6 +6,7 @@ const MODULE_NAME = 'css_preset_manager';
 const defaultSettings = {
     presets: {},
     selectedPreset: '',
+    modified: false,
 };
 
 // ── Settings helpers ────────────────────────────────────────
@@ -35,6 +36,59 @@ function applyCSS(css) {
     // Setting the value and triggering 'input' lets SillyTavern's own
     // handler update power_user.custom_css and call applyCustomCSS().
     $('#customCSS').val(css).trigger('input');
+}
+
+// SillyTavern fires THEME_UPDATED for typing and toggling CSS too. Only a
+// change that bypassed the editor's input handler is a replacement.
+let lastEditorCSS;
+let baselineCSS;
+
+function trackEditor() {
+    const settings = getSettings();
+    lastEditorCSS = getCurrentCSS();
+    settings.modified = lastEditorCSS !== baselineCSS;
+    $('#css_preset_modified').prop('hidden', !settings.modified);
+}
+
+function setBaseline(css) {
+    baselineCSS = css;
+    trackEditor();
+}
+
+function syncThemeCSS() {
+    const css = getCurrentCSS();
+    if (css === lastEditorCSS) return;
+
+    const settings = getSettings();
+    const hadSelectionOrEdits = settings.selectedPreset || settings.modified;
+    if (settings.presets[settings.selectedPreset] !== css) {
+        settings.selectedPreset = '';
+        $('#css_preset_select').val('');
+    }
+    setBaseline(css);
+    if (hadSelectionOrEdits) saveSettings();
+}
+
+async function confirmReplacement(message) {
+    const css = getCurrentCSS();
+    const confirmed = await promptConfirm('Unsaved CSS edits', message);
+    return confirmed && getCurrentCSS() === css;
+}
+
+// Intercept the theme picker before SillyTavern replaces the editor contents.
+async function onThemeSelect(event) {
+    if (!getSettings().modified) return;
+    const picker = event.currentTarget;
+    const previous = SillyTavern.getContext().powerUserSettings?.theme;
+    if (previous === undefined || previous === picker.value) return;
+
+    event.stopImmediatePropagation();
+    const next = picker.value;
+    picker.value = previous;
+    if (await confirmReplacement('Switch themes? This may replace your edited Custom CSS.')) {
+        // Replay through SillyTavern's jQuery handler without re-entering capture.
+        $(picker).val(next).trigger('change');
+    }
 }
 
 // ── Dropdown ────────────────────────────────────────────────
@@ -90,13 +144,25 @@ async function promptConfirm(title, message) {
 // ── Actions ─────────────────────────────────────────────────
 
 async function onPresetSelect() {
-    const settings = getSettings();
     const name = String($('#css_preset_select').val() || '');
+    syncThemeCSS();
+    const settings = getSettings();
 
-    if (name && settings.presets[name] !== undefined) {
+    if (name && Object.hasOwn(settings.presets, name)) {
+        const css = settings.presets[name];
+        if (settings.modified && css !== getCurrentCSS()) {
+            $('#css_preset_select').val(settings.selectedPreset);
+            if (!await confirmReplacement('Discard your edits and load the selected CSS preset?')) return;
+        }
         settings.selectedPreset = name;
-        applyCSS(settings.presets[name]);
-        toastr.success(`Loaded preset: ${name}`);
+        $('#css_preset_select').val(name);
+        baselineCSS = css;
+        applyCSS(css);
+        if ($('#customCSSEnabled').prop('checked') === false) {
+            toastr.info(`Loaded "${name}". Turn on Custom CSS to apply it.`);
+        } else {
+            toastr.success(`Loaded preset: ${name}`);
+        }
     } else {
         settings.selectedPreset = '';
     }
@@ -126,14 +192,16 @@ async function onSaveNewPreset() {
 
     settings.presets[name] = css;
     settings.selectedPreset = name;
+    setBaseline(css);
     saveSettings();
     updateDropdown();
     toastr.success(`Preset "${name}" saved.`);
 }
 
 async function onUpdatePreset() {
+    syncThemeCSS();
     const settings = getSettings();
-    const name = String($('#css_preset_select').val() || '');
+    const name = settings.selectedPreset;
 
     if (!name) {
         toastr.warning('Select a preset to update.');
@@ -147,6 +215,7 @@ async function onUpdatePreset() {
     }
 
     settings.presets[name] = css;
+    setBaseline(css);
     saveSettings();
     toastr.success(`Preset "${name}" updated.`);
 }
@@ -215,7 +284,7 @@ function injectUI() {
 
     const html = `
         <div id="css_preset_manager_container" class="css-preset-manager">
-            <label for="css_preset_select">CSS Presets</label>
+            <label for="css_preset_select">CSS Presets <span id="css_preset_modified" hidden>• Modified</span></label>
             <div class="css-preset-manager-row">
                 <select id="css_preset_select" class="text_pole css-preset-select">
                     <option value="">-- No Preset --</option>
@@ -249,7 +318,25 @@ function injectUI() {
     $('#css_preset_rename').on('click', onRenamePreset);
     $('#css_preset_delete').on('click', onDeletePreset);
 
+    const settings = getSettings();
+    const css = getCurrentCSS();
+    // Older versions could leave an unrelated preset selected after a theme switch.
+    if (settings.selectedPreset && !settings.modified && settings.presets[settings.selectedPreset] !== css) {
+        settings.selectedPreset = '';
+        settings.modified = true;
+        saveSettings();
+    }
     updateDropdown();
+    const savedCSS = settings.presets[settings.selectedPreset];
+    setBaseline(savedCSS ?? (settings.modified ? '' : css));
+
+    $('#customCSS').on('input', trackEditor);
+    $('#themes').on('change', syncThemeCSS);
+    document.getElementById('themes')?.addEventListener('change', onThemeSelect, true);
+    const { eventSource, eventTypes } = SillyTavern.getContext();
+    // Before 1.20, scripted theme changes only surfaced via the settings save.
+    const themeEvent = eventTypes?.THEME_UPDATED ?? eventTypes?.SETTINGS_UPDATED;
+    if (themeEvent) eventSource.on(themeEvent, syncThemeCSS);
     return true;
 }
 

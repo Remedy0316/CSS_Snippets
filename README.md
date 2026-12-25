@@ -1,38 +1,28 @@
 # CSS Preset Manager
 
-A SillyTavern extension that adds preset management to the Custom CSS field in User Settings.
-
-## Features
-
-- **Save** your current Custom CSS as a named preset
-- **Load** any saved preset from a dropdown
-- **Rename** existing presets
-- **Delete** presets you no longer need
+Keep a little wardrobe of Custom CSS styles and swap them without changing your whole SillyTavern theme. ✨
 
 ## Installation
 
 1. Open SillyTavern and go to **Extensions** → **Install Extension**
-2. Paste the URL of this repository and click Install
+2. Paste `https://github.com/Remedy0316/CSS_Snippets` and click **Install**
 3. Reload SillyTavern
 
-Or manually copy this folder into `data/<user>/extensions/third-party/`.
+For a manual install, put the extension files in `data/<user>/extensions/CSS_Snippets/`.
 
 ## Usage
 
-1. Go to **User Settings** → scroll to the **Custom CSS** section
-2. A **CSS Presets** dropdown will appear above the textarea
-3. Write or paste your CSS, then click **Save** to store it as a preset
-4. Switch between presets using the dropdown — selecting a preset loads its CSS into the textarea
-5. Use the ✏️ button to rename or the 🗑️ button to delete a preset
+Open **User Settings** → **Custom CSS** and pick a style from **CSS Presets**.
 
-> **Tip:** Save your current CSS as a preset before loading a different one, since selecting a preset replaces the textarea content.
+- 💾 **Save** creates a new preset. 🔄 **Update** saves edits to the selected one.
+- ✏️ **Rename** changes its name. 🗑️ **Delete** removes it from your collection.
+- **Modified** means you have edits to save. The preset and theme dropdowns ask before replacing them.
 
-## Uninstall / Cleanup
+When a theme replaces your CSS, the preset selection clears so your saved style stays safe. If **Custom CSS** is off, you can still load a preset and turn it on when you're ready. ♡
 
-On SillyTavern **1.18.0 or later**, this extension declares a `clean` hook. You can:
+## Cleanup
 
-- Click the 🧹 broom button next to the extension in **Extensions** to wipe all saved presets without uninstalling, or
-- Check **"Also clean up extension data"** in the delete confirmation to remove presets at the same time.
+On SillyTavern **1.18.0+**, use the 🧹 broom in **Extensions** or check **Also clean up extension data** when uninstalling to erase all saved presets.
 
 ## License
 
